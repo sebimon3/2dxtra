@@ -2,6 +2,7 @@
 #include "../chart_set.h"
 #include "../score_set.h"
 #include "../features/timing_histogram.h"
+#include "../features/covers.h"
 #include "../features/live_timing.h"
 #include "../features/gauge.h"
 #include "../features/practice.h"
@@ -45,6 +46,7 @@ namespace iidxtra::stage_result_hook
         practice::end_session();
         gauge::finish_play();
         live_timing::end_play();
+        covers::end_play();
         song_end_shutter::end_play();
         result_backgrounds::enter_result(a1);
 		auto result = reinterpret_cast<std::uint8_t (*) (void*)>(original_stage_result_hook)(a1);

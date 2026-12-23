@@ -8,6 +8,7 @@
 #include <d3d9.h>
 #include <safetyhook.hpp>
 #include "note_colors.h"
+#include "covers.h"
 #include "color_filter.h"
 #include "autoplay.h"
 #include "long_note.h"
@@ -277,34 +278,63 @@ namespace iidxtra::note_colors
             const auto& colors = batch_filters[player];
             // leave the native batch intact if this device has no prepared shader.
             auto* device = reinterpret_cast<IDirect3DDevice9*>(ctx.rcx);
-            if (!color_filter::ready(device))
-                return;
-            if (std::none_of(colors.begin(), colors.begin() + batch->count,
-                            [](const auto* color) { return color != nullptr; }))
-                return;
+            bool tint=color_filter::ready(device);
+            covers::note_art items[batch_capacity];
+            bool custom=covers::note_batch(player,batch->count,items);
+            struct release_batch {
+                covers::note_art* items;
+                int count;
+                ~release_batch() {
+                    for (int i=0;i<count;++i) if (items[i].texture)
+                        static_cast<IDirect3DTexture9*>(items[i].texture)->Release();
+                }
+            } refs{items,custom?batch->count:0};
+            if (!custom && (!tint || std::none_of(colors.begin(), colors.begin() + batch->count,
+                            [](const auto* color) { return color != nullptr; }))) return;
+            IDirect3DBaseTexture9* stock=nullptr;
+            if (custom && FAILED(device->GetTexture(0,&stock))) return;
 
             HRESULT result = D3D_OK;
             for (int first = 0; first < batch->count;)
             {
                 int end = first + 1;
-                while (end < batch->count && colors[end] == colors[first])
+                auto art=custom?items[first]:covers::note_art{};
+                while (end < batch->count && colors[end] == colors[first] && (!custom || items[end].texture==art.texture))
                     ++end;
 
-                // Keep the native draw order, texture, clipping and vertices.
-                const auto* color = colors[first];
+                // Keep native order and clipping. Only modify copies of custom quads.
+                const auto* color = tint ? colors[first] : nullptr;
+                static thread_local vertex remapped[batch_capacity][6];
+                auto* source=batch->vertices[first];
+                if (art.texture && SUCCEEDED(device->SetTexture(0,static_cast<IDirect3DTexture9*>(art.texture)))) {
+                    for (int i=first;i<end;++i) {
+                        auto item=items[i];
+                        const float bottom=batch->vertices[i][2].y;
+                        for (int j=0;j<6;++j) {
+                            auto& v=remapped[i][j];
+                            v=batch->vertices[i][j];
+                            v.u=(v.u-item.uv[0])/(item.uv[1]-item.uv[0]);
+                            v.v=(v.v-item.uv[2])/(item.uv[3]-item.uv[2]);
+                            v.y=covers::note_y(v.y,bottom,v.v,item.height);
+                        }
+                    }
+                    source=remapped[first];
+                }
                 if (color)
                     color_filter::begin_color_filter(device, color);
 
                 result = device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2 * (end - first),
-                    batch->vertices[first], sizeof(vertex));
+                    source, sizeof(vertex));
 
                 if (color)
                     color_filter::end_color_filter(device, color);
+                if (art.texture) device->SetTexture(0,stock);
                 if (FAILED(result))
                     report("Drawing a colored note batch failed.");
                 first = end;
             }
 
+            if (stock) stock->Release();
             // The six-byte call has been performed above, in color-compatible groups.
             ctx.rax = static_cast<std::intptr_t>(result);
             ctx.rip = reinterpret_cast<std::uintptr_t>(bm2dx::addr->NOTE_BATCH_DRAW) + 6;

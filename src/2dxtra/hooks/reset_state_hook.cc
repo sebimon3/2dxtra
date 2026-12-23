@@ -9,6 +9,7 @@
 #include "../features/audio_balance.h"
 #include "../features/custom_audio.h"
 #include "../features/result_backgrounds.h"
+#include "../features/covers.h"
 #include "../features/gauge.h"
 #include "../features/gauge_percent.h"
 #include "../features/note_colors.h"
@@ -44,6 +45,8 @@ namespace iidxtra::reset_state_hook
         audio_balance::reset();
         custom_audio::reset();
         result_backgrounds::reset();
+        covers::selections.fill("");
+        covers::reload();
         gauge::reset();
         gauge_percent::reset();
         note_colors::reset();
@@ -71,6 +74,7 @@ namespace iidxtra::reset_state_hook
 
         timing_histogram::leave_result();
         live_timing::end_play();
+        covers::end_play();
         gauge::clear_session();
 
         // revert to default charts

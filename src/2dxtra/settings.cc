@@ -7,6 +7,7 @@
 #include "hooks/reset_state_hook.h"
 #include "features/audio_balance.h"
 #include "features/custom_audio.h"
+#include "features/covers.h"
 #include "features/result_backgrounds.h"
 #include "features/autoplay.h"
 #include "features/autoretry.h"
@@ -69,6 +70,12 @@ namespace iidxtra::settings
         apply("audio.custom_select", custom_audio::select_file);
         apply("audio.custom_decide", custom_audio::decide_file);
         apply("audio.custom_result", custom_audio::result_file);
+        apply("visuals.cover.sudden", covers::selections[0]);
+        apply("visuals.cover.hidden", covers::selections[1]);
+        apply("visuals.cover.lift", covers::selections[2]);
+        apply("visuals.graph_background", covers::selections[3]);
+        for (size_t i = 0; i < covers::keys.size(); ++i)
+            apply(std::string("visuals.art.") + covers::keys[i], covers::selections[i+4]);
         for (std::size_t i = 0; i < result_backgrounds::selections.size(); ++i)
             apply("visuals.result_background." + std::string(result_backgrounds::folders[i]),
                 result_backgrounds::selections[i]);
@@ -213,6 +220,7 @@ namespace iidxtra::settings
             audio_balance::update();
             custom_audio::update();
             result_backgrounds::update();
+            covers::reload();
             gauge::update_tint();
             gauge_percent::update();
             note_colors::update();
@@ -244,6 +252,7 @@ namespace iidxtra::settings
         audio_balance::update();
         custom_audio::update();
         result_backgrounds::update();
+        covers::reload();
         gauge::update_tint();
         gauge_percent::update();
         note_colors::update();

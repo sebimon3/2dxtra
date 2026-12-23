@@ -4,6 +4,7 @@
 #include "customize_tab.h"
 #include "../features/custom_audio.h"
 #include "../features/result_backgrounds.h"
+#include "../features/covers.h"
 
 namespace iidxtra::gui::customize_tab
 {
@@ -85,8 +86,9 @@ namespace iidxtra::gui::customize_tab
         ImGui::PopID();
     }
 
-    auto render() -> void
+    static auto content() -> void
     {
+        covers::render();
         if (ImGui::CollapsingHeader("Menu music", ImGuiTreeNodeFlags_DefaultOpen))
         {
             ImGui::BeginDisabled(!custom_audio::available());
@@ -102,7 +104,7 @@ namespace iidxtra::gui::customize_tab
                 ImGui::TextWrapped("%s", status.c_str());
         }
 
-        if (ImGui::CollapsingHeader("Result Backgrounds", ImGuiTreeNodeFlags_DefaultOpen))
+        if (ImGui::CollapsingHeader("Result Backgrounds"))
         {
             ImGui::BeginDisabled(!result_backgrounds::available());
             result_background_combo("A", result_backgrounds::pool::a);
@@ -115,5 +117,13 @@ namespace iidxtra::gui::customize_tab
             if (!status.empty())
                 ImGui::TextWrapped("%s", status.c_str());
         }
+    }
+
+    auto render() -> void
+    {
+        // Only the tab content scrolls. Keep controller focus in the parent's navigation order.
+        if (ImGui::BeginChild("CustomizeScroll", {0, 0}, ImGuiChildFlags_NavFlattened))
+            content();
+        ImGui::EndChild();
     }
 }

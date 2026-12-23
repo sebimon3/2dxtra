@@ -1,2 +1,6 @@
 /.idea
 /cmake-build-*
+/.survey/
+/.planning/
+/2dxtra_custom/
+__pycache__/

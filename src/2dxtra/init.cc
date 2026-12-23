@@ -27,6 +27,7 @@
 #include "features/long_note.h"
 #include "features/audio_balance.h"
 #include "features/custom_audio.h"
+#include "features/covers.h"
 #include "features/result_backgrounds.h"
 #include "features/gauge.h"
 #include "features/gauge_percent.h"
@@ -40,6 +41,7 @@
 #include "features/play_visuals.h"
 #include "features/color_filter.h"
 #include "features/scratch_flip.h"
+#include "log.h"
 
 namespace iidxtra
 {
@@ -92,6 +94,7 @@ namespace iidxtra
         audio_balance::install_hook();
         custom_audio::install_hook();
         result_backgrounds::install_hook();
+        covers::install_hook();
         gauge::install_hook();
         practice::install();
         gauge_percent::install_hook();
@@ -109,7 +112,7 @@ namespace iidxtra
 		{
 			if (GetAsyncKeyState(VK_LSHIFT) && GetAsyncKeyState(VK_F10))
 			{
-                if (!result_backgrounds::shutdown())
+                if (!covers::shutdown() || !result_backgrounds::shutdown())
                 {
                     Sleep(250);
                     continue;

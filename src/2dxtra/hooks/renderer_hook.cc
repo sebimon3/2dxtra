@@ -4,6 +4,7 @@
 #include <MinHook.h>
 #include <safetyhook.hpp>
 #include "renderer_hook.h"
+#include "../features/covers.h"
 #include "../chart_set.h"
 #include "../features/color_filter.h"
 #include "../game.h"
@@ -95,6 +96,7 @@ namespace iidxtra::renderer_hook
         // OBS fixes its capture size on the first Present, which can occur during boot.
         // Keep the main backbuffer bound across both presentations, before the GUI is ready too.
         const scoped_present_target target(device);
+        covers::tick();
         // prepare only at boot or in selection scenes, even if colors are currently disabled.
         // a failed device creation may retry on the next visit, never on a gameplay draw.
         static IDirect3DDevice9* attempted_device = nullptr;
