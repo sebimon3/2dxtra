@@ -83,6 +83,7 @@ set(SOURCE_FILES
     src/2dxtra/features/custom_audio.cc
     src/2dxtra/features/result_backgrounds.cc
     src/2dxtra/features/covers.cc
+    src/2dxtra/features/reverse_scroll.cc
     src/2dxtra/features/gauge.cc
     src/2dxtra/features/gauge_rules.cc
     src/2dxtra/features/gauge_render.cc
@@ -118,6 +119,11 @@ add_library(${PROJECT_NAME} SHARED ${SOURCE_FILES})
 add_executable(cover_tests EXCLUDE_FROM_ALL tests/cover_tests.cc)
 target_link_libraries(cover_tests PRIVATE windowscodecs ole32)
 target_compile_definitions(cover_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+
+add_executable(scroll_tests EXCLUDE_FROM_ALL tests/scroll_tests.cc)
+target_compile_definitions(scroll_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_include_directories(scroll_tests PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/macros)
+target_link_libraries(scroll_tests PRIVATE safetyhook::safetyhook fmt::fmt)
 
 set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME "2dxtra" PREFIX "")
 

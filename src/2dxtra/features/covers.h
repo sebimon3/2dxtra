@@ -15,6 +15,7 @@ namespace iidxtra::covers
     // The draw callback releases one reference per non-null texture.
     bool note_batch(int player, int count, note_art* out);
     void install_hook();
+    bool effects_available();
     void reload();
     void end_play();
     void render();

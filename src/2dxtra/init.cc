@@ -28,6 +28,7 @@
 #include "features/audio_balance.h"
 #include "features/custom_audio.h"
 #include "features/covers.h"
+#include "features/reverse_scroll.h"
 #include "features/result_backgrounds.h"
 #include "features/gauge.h"
 #include "features/gauge_percent.h"
@@ -99,6 +100,7 @@ namespace iidxtra
         practice::install();
         gauge_percent::install_hook();
         note_colors::install_hook();
+        reverse_scroll::install_hook(covers::effects_available());
         long_note::install_hook();
 
 		settings::init(db);

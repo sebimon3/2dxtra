@@ -7,6 +7,7 @@
 #include <mutex>
 #include <optional>
 #include "song_end_shutter.h"
+#include "reverse_scroll.h"
 #include "../game.h"
 #include "../log.h"
 #include "../hooks/judge_timing_hook.h"
@@ -160,7 +161,7 @@ namespace iidxtra::song_end_shutter
             set_artwork_layer(control.artwork, shutter_layer);
             raised_artwork[player] = control.artwork;
             reinterpret_cast<void(*)(void*, int, int)>(a.COVER_POSITION_FN)(
-                control.artwork, positions[2 * int(attempt.double_play) + player], y);
+                control.artwork, positions[2 * int(attempt.double_play) + player], reverse_scroll::rising() ? -y : y);
             if (control.numbers)
             {
                 const auto vtable = *static_cast<void***>(control.numbers);

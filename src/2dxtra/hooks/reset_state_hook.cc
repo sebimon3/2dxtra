@@ -10,6 +10,7 @@
 #include "../features/custom_audio.h"
 #include "../features/result_backgrounds.h"
 #include "../features/covers.h"
+#include "../features/reverse_scroll.h"
 #include "../features/gauge.h"
 #include "../features/gauge_percent.h"
 #include "../features/note_colors.h"
@@ -45,6 +46,7 @@ namespace iidxtra::reset_state_hook
         audio_balance::reset();
         custom_audio::reset();
         result_backgrounds::reset();
+        reverse_scroll::mode=0;
         covers::selections.fill("");
         covers::reload();
         gauge::reset();

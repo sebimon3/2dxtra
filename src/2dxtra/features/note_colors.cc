@@ -9,6 +9,7 @@
 #include <safetyhook.hpp>
 #include "note_colors.h"
 #include "covers.h"
+#include "reverse_scroll.h"
 #include "color_filter.h"
 #include "autoplay.h"
 #include "long_note.h"
@@ -189,12 +190,13 @@ namespace iidxtra::note_colors
             if (!ctx.rax)
                 return;
 
-            if (current_ln)
+            if (current_ln || reverse_scroll::rising())
             {
                 // The sprite wrapper saves RBX and reserves 0x50 bytes before this site.
                 const std::uint8_t* caller;
                 std::memcpy(&caller, reinterpret_cast<const void*>(ctx.rsp + 0x58), sizeof(caller));
-                if (caller == bm2dx::addr->CN_END_SPRITE_RETURN || caller == bm2dx::addr->BSS_END_SPRITE_RETURN)
+                reverse_scroll::hold_sprite(ctx.rax,reinterpret_cast<uintptr_t>(caller)-reinterpret_cast<uintptr_t>(bm2dx::base));
+                if (current_ln && (caller == bm2dx::addr->CN_END_SPRITE_RETURN || caller == bm2dx::addr->BSS_END_SPRITE_RETURN))
                     ctx.xmm6.f32[0] = 0; // Native wrapper applies this alpha after sprite creation.
             }
             // Later CN/HCN setup changes clipping and blending, not the custom filter.
@@ -310,12 +312,14 @@ namespace iidxtra::note_colors
                     for (int i=first;i<end;++i) {
                         auto item=items[i];
                         const float bottom=batch->vertices[i][2].y;
+                        const bool rising=reverse_scroll::rising();
                         for (int j=0;j<6;++j) {
                             auto& v=remapped[i][j];
                             v=batch->vertices[i][j];
                             v.u=(v.u-item.uv[0])/(item.uv[1]-item.uv[0]);
                             v.v=(v.v-item.uv[2])/(item.uv[3]-item.uv[2]);
-                            v.y=covers::note_y(v.y,bottom,v.v,item.height);
+                            v.y=rising ? reverse_scroll::tall(batch->vertices[i][0].y,v.v,item.height)
+                                       : covers::note_y(v.y,bottom,v.v,item.height);
                         }
                     }
                     source=remapped[first];

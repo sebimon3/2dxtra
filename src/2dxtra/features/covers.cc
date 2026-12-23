@@ -1,6 +1,7 @@
 #include "covers.h"
 #include "cover_assets.h"
 #include "live_timing.h"
+#include "reverse_scroll.h"
 #include <atomic>
 #include <mutex>
 #include <d3d9.h>
@@ -150,12 +151,15 @@ namespace iidxtra::covers
             auto art=artwork({i},t.id,"2dxtra_effect");
             if (id<0) return false;
             if (set_graph_texture(id,&art,false)<0) { set_graph_property(id,4103,0); return false; }
+            if (i>=15 && i<=17 && reverse_scroll::rising()) reverse_scroll::invert_scale(sprite);
             return true;
         }
 
         void beam(SafetyHookContext& ctx)
         {
-            if (!art_enabled || ctx.rsi>=8 || !ctx.rcx) return;
+            if (ctx.rsi>=8 || !ctx.rcx) return;
+            ctx.r8=unsigned(reverse_scroll::beam(ctx.rcx,int(ctx.r8),int(ctx.rsi),*reinterpret_cast<unsigned*>(ctx.r14)));
+            if (!art_enabled) return;
             int i=ctx.rsi==7 ? 17 : 15+int(ctx.rsi%2);
             const std::lock_guard guard(mutex);
             if (!prepare(i)) return;
@@ -178,7 +182,9 @@ namespace iidxtra::covers
 
         void burst(SafetyHookContext& ctx)
         {
-            if (!art_enabled || ctx.r14>=8) return;
+            if (ctx.r14>=8) return;
+            ctx.rbx=unsigned(reverse_scroll::burst(int(ctx.rbx)));
+            if (!art_enabled) return;
             auto player=*reinterpret_cast<unsigned*>(ctx.r12);
             if (player>1) return;
             const std::lock_guard guard(mutex);
@@ -425,6 +431,8 @@ namespace iidxtra::covers
         }
     }
 
+    bool effects_available() { return extra[5] && extra[7]; }
+
     void render()
     {
         if (!ImGui::CollapsingHeader("Gameplay artwork")) return;
@@ -448,6 +456,15 @@ namespace iidxtra::covers
             combo(label.c_str(), selections[i]);
         }
         if (!group && !graph_load) ImGui::TextDisabled("Graph background unavailable; using stock.");
+        ImGui::TextUnformatted("Scroll (next SP song)");
+        ImGui::SameLine(285);
+        ImGui::SetNextItemWidth(240);
+        ImGui::BeginDisabled(!reverse_scroll::ready);
+        int selection = reverse_scroll::mode == 2 ? 1 : 0;
+        if (ImGui::Combo("##scroll", &selection, "Normal\0Rising\0"))
+            reverse_scroll::mode = selection ? 2 : 0;
+        ImGui::EndDisabled();
+        if (!reverse_scroll::ready) ImGui::TextDisabled("Reverse scroll unavailable; using native layout.");
         if (ImGui::Button("Rescan and reload images"))
         {
             std::error_code ec;
@@ -462,6 +479,7 @@ namespace iidxtra::covers
 
     void end_play()
     {
+        reverse_scroll::end_play();
         const std::lock_guard guard(mutex);
         graph = {};
         clocks={}; notes={};
@@ -505,6 +523,7 @@ namespace iidxtra::covers
     bool shutdown()
     {
         if (hook && live_timing::in_play()) return false;
+        reverse_scroll::shutdown();
         enabled = false;
         art_enabled=false;
         graph_submit.reset(); word_position.reset(); digit_position.reset();

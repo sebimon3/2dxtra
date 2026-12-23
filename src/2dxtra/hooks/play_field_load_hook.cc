@@ -6,6 +6,7 @@
 #include "../features/live_timing.h"
 #include "../features/song_end_shutter.h"
 #include "play_field_load_hook.h"
+#include "../features/reverse_scroll.h"
 
 namespace iidxtra::play_field_load_hook
 {
@@ -13,7 +14,7 @@ namespace iidxtra::play_field_load_hook
 
 	auto play_field_load_hook_fn(bm2dx::play_field_t* play_field, void* a2, void* a3, int a4) -> void*
 	{
-        // Call the original first.
+        reverse_scroll::begin_play();
         auto const result = reinterpret_cast<void* (*) (bm2dx::play_field_t*, void*, void*, int)>(original_play_field_load_fn)(play_field, a2, a3, a4);
 
         // Update the play field pointer.

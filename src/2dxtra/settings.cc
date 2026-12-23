@@ -8,6 +8,7 @@
 #include "features/audio_balance.h"
 #include "features/custom_audio.h"
 #include "features/covers.h"
+#include "features/reverse_scroll.h"
 #include "features/result_backgrounds.h"
 #include "features/autoplay.h"
 #include "features/autoretry.h"
@@ -70,6 +71,7 @@ namespace iidxtra::settings
         apply("audio.custom_select", custom_audio::select_file);
         apply("audio.custom_decide", custom_audio::decide_file);
         apply("audio.custom_result", custom_audio::result_file);
+        apply("visuals.scroll_mode", reverse_scroll::mode, 0, 2);
         apply("visuals.cover.sudden", covers::selections[0]);
         apply("visuals.cover.hidden", covers::selections[1]);
         apply("visuals.cover.lift", covers::selections[2]);
