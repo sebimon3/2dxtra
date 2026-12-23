@@ -1,17 +1,15 @@
 """Verify reverse hook coverage and relocation windows without executing game code."""
-from pathlib import Path
-import hashlib, re, capstone, pefile
+import sys, capstone, pefile
+from gameplay_offsets import load_image, validate
 
-binary=Path('.survey/bm2dx.dll')
-assert hashlib.sha256(binary.read_bytes()).hexdigest()=='2167a64a2028e494c8ef8e61d0d2a19dde7a8826664db5c537f44b91c0b536ad'
-p=pefile.PE(str(binary),fast_load=True)
+p, text, values = load_image(sys.argv[1] if len(sys.argv) > 1 else '.survey/bm2dx.dll')
 p.parse_data_directories(directories=[pefile.DIRECTORY_ENTRY['IMAGE_DIRECTORY_ENTRY_EXCEPTION']])
 d=capstone.Cs(capstone.CS_ARCH_X86,capstone.CS_MODE_64)
-source=Path('src/2dxtra/features/reverse_scroll.cc').read_text()
-guards={int(a,16):bytes.fromhex(s) for a,s in re.findall(r'\{(0x[0-9a-f]+),"([a-f0-9]+)"',source)}
-assert len(guards)==29
-for a,s in guards.items(): assert p.get_data(a,12)==s,hex(a)
-sites={a:s for a,s in guards.items() if f'"{s.hex()}",nullptr' not in source}
+guards = validate(p, text, 'UPSCROLL', 29)
+art = validate(p, text, 'ARTWORK', 30)
+names = ('TAP CLIP MEASURE RED_LINE BPM_POSITION BPM_BASE BPM_PULSE SUDDEN HIDDEN LIFT '
+         'UPPER_LABEL HIDDEN_LABEL LIFT_LABEL HOLD_CLIPS HOLD_POSITION HOLD_SCALE').split()
+sites = {guards[k][0]: guards[k][1] for k in names}
 assert len(sites)==16
 def function(a):
     e=next(e.struct for e in getattr(p,'DIRECTORY_ENTRY_EXCEPTION') if e.struct.BeginAddress<=a<e.struct.EndAddress)
@@ -28,11 +26,14 @@ for a,s in sites.items():
         if i.mnemonic.startswith('j') and i.op_str.startswith('0x'):
             assert not a<int(i.op_str,16)<end,(hex(a),hex(i.address))
     assert not any(a<b<end for b in sites)
-    for b in [0x3359a0,0x823a03,0x81cdda,0x81f44a,0x7431a9]:
+    for b in [values['NOTE_SPRITE_CREATED'], art['BEAM_DRAW'][0], art['BOMB_DRAW'][0],
+              values['BPM_BAR_PATCH'], values['MEASURE_PATCH']]:
         assert end<=b or b+12<=a, (hex(a),hex(b))
     print(f'{a:06x} {end-a} bytes',', '.join(i.mnemonic+' '+i.op_str for i in instructions if a<=i.address<end))
 # MSVC splits this routine into three unwind ranges at the register saves.
-returns={i.address+i.size for i in d.disasm(p.get_data(0x82f300,0x5f4),0x82f300) if i.mnemonic=='call' and i.op_str=='0x335960'}
-header=Path('src/2dxtra/features/reverse_scroll.h').read_text()
-assert returns=={int(a,16) for a in re.findall('case (0x[0-9a-f]+):',header)}
+start = guards['HOLD_FRAME'][0] - 12
+target = hex(guards['HOLD_WRAPPER'][0])
+returns = {i.address + i.size for i in d.disasm(p.get_data(start, 0x5f4), start)
+           if i.mnemonic == 'call' and i.op_str == target}
+assert returns == {guards[k][0] + 5 for k in ('HEAD_A','HEAD_B','HEAD_C','TAIL_A','TAIL_B','BODY')}
 print(len(guards),'guards,',len(sites),'sites and',len(returns),'hold returns verified')

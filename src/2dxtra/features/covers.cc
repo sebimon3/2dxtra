@@ -14,7 +14,9 @@ namespace iidxtra::covers
     {
         using Microsoft::WRL::ComPtr;
         SafetyHookMid hook;
-        std::uintptr_t base;
+        const artwork_offsets& artwork_sites() {
+            return bm2dx::addr->ARTWORK;
+        }
         std::filesystem::path root;
         catalog files;
         std::mutex mutex;
@@ -122,8 +124,11 @@ namespace iidxtra::covers
         void batch_note(SafetyHookContext& ctx)
         {
             if (!art_enabled) return;
-            auto delta=ctx.rbx-(base+0xc28f720);
-            if (delta && delta!=0x15050) return;
+            const auto& sites = artwork_sites();
+            const auto delta = ctx.rbx - reinterpret_cast<std::uintptr_t>(sites.NOTE_BATCH_DATA);
+            if (delta && delta != sites.NOTE_BATCH_STRIDE) {
+                return;
+            }
             unsigned n=*reinterpret_cast<unsigned*>(ctx.rbx);
             if (n>=512) return;
             const std::lock_guard guard(mutex);
@@ -144,8 +149,8 @@ namespace iidxtra::covers
         bool pooled(int i,texture& t,int x,int y,float alpha,int layer)
         {
             using draw_fn=uintptr_t(*)(void*,const char*,int,int,float,int,int);
-            auto manager=reinterpret_cast<void*(*)()>(base+0x334890)();
-            auto sprite=reinterpret_cast<draw_fn>(base+0x334ed0)(manager,"playm_line",x,y,alpha,layer,0);
+            auto manager=reinterpret_cast<void*(*)()>(artwork_sites().POOL_MANAGER.address)();
+            auto sprite=reinterpret_cast<draw_fn>(artwork_sites().POOL_DRAW.address)(manager,"playm_line",x,y,alpha,layer,0);
             if (!sprite) return false;
             int id=*reinterpret_cast<int*>(sprite+0x210);
             auto art=artwork({i},t.id,"2dxtra_effect");
@@ -198,14 +203,14 @@ namespace iidxtra::covers
                 !pooled(bomb,t,int(ctx.r15)-85,int(ctx.rbx)-77,*reinterpret_cast<float*>(ctx.r12+0x288),101))) return;
             // Layer was hidden at the top of the loop. Skip only its show call;
             // let the game advance its timer and process all other effects.
-            if (native && t.uploaded) ctx.rip=base+0x81cdef;
+            if (native && t.uploaded) ctx.rip=reinterpret_cast<std::uintptr_t>(artwork_sites().BOMB_SHOW.target());
         }
 
         void lane_branch(SafetyHookContext& ctx)
         {
             if (!enabled) return;
-            auto ret=*reinterpret_cast<uintptr_t*>(ctx.rsp+0x58)-base;
-            const int i=ret==0x828b6f?0:ret==0x828e17?1:ret==0x828d30?2:-1;
+            const auto ret = *reinterpret_cast<std::uintptr_t*>(ctx.rsp + 0x58);
+            const auto i = lane_slot(ret, artwork_sites());
             if (i<0) return;
             const std::lock_guard guard(mutex);
             if (prepare(i)) ctx.rax=0;
@@ -249,10 +254,10 @@ namespace iidxtra::covers
             if (!archive) return;
             using draw_fn=uintptr_t(*)(uintptr_t,void*,uintptr_t,int,int,float,int,int);
             pending_graph=&graph.art;
-            ctx.rax=reinterpret_cast<draw_fn>(base+0x335230)(ctx.rcx,archive,ctx.rdx,
+            ctx.rax=reinterpret_cast<draw_fn>(artwork_sites().ARCHIVE_DRAW.address)(ctx.rcx,archive,ctx.rdx,
                 int(ctx.r8),int(ctx.r9),ctx.xmm6.f32[0],0x91,0);
             pending_graph=nullptr;
-            ctx.rip=base+0x952fc9;
+            ctx.rip=reinterpret_cast<std::uintptr_t>(artwork_sites().GRAPH_DRAW.target());
         }
 
         void on_graph_draw(SafetyHookContext& ctx)
@@ -277,7 +282,7 @@ namespace iidxtra::covers
         void on_sprite(SafetyHookContext& ctx)
         {
             if (!enabled.load(std::memory_order_relaxed)) return;
-            const int index = slot(reinterpret_cast<void*>(ctx.rsp), base);
+            const int index = slot(reinterpret_cast<void*>(ctx.rsp), artwork_sites());
             if (index < 0) { assign(reinterpret_cast<descriptor*>(ctx.rsp+0x20)); return; }
             const std::lock_guard guard(mutex);
             const auto& data = requested.images[index];
@@ -341,93 +346,128 @@ namespace iidxtra::covers
     void install_hook()
     {
         const auto& a = *bm2dx::addr;
-        if (a.GAME_VERSION != "2026091600-012" || !a.D3D9_DEVICE ||
+        const auto& sites = a.ARTWORK;
+        if (!sites.NOTE_BATCH_DATA || !sites.NOTE_BATCH_STRIDE || !a.D3D9_DEVICE ||
             !a.TEXTURE_REGISTER_FN || !a.TEXTURE_UNREGISTER_FN) return;
         const auto module = GetModuleHandleW(L"bm2dx.dll");
         wchar_t path[32768] {};
         const auto n = GetModuleFileNameW(module, path, 32768);
         if (!module || !n || n >= 32768) return;
         if (reinterpret_cast<std::uint8_t*>(module) != bm2dx::base) return;
-        base = reinterpret_cast<std::uintptr_t>(module);
-        auto matches = [](std::uintptr_t rva, const auto& bytes) {
-            const bool ok = std::memcmp(reinterpret_cast<void*>(base + rva), bytes, sizeof(bytes) - 1) == 0;
-            return ok;
-        };
-        if (!matches(0x343050, "\x48\x8b\xc4\x48\x89\x68\x18\x56\x48\x81\xec\x80\x00\x00\x00") ||
-            !matches(0x334d1f, "\x41\x56\x48\x83\xec\x30") || !matches(0x829143, "\x57\x48\x83\xec\x50") ||
-            !matches(0x334d5f, "\xe8\xec\xe2\x00\x00") || !matches(0x829209, "\xe8\x02\xbb\xb0\xff") ||
-            !matches(0x828b6a, "\xe8\xc1\x05\x00\x00") || !matches(0x828d2b, "\xe8\x00\x04\x00\x00") ||
-            !matches(0x828e12, "\xe8\x19\x03\x00\x00") ||
-            !matches(0x34309e, "\x48\x8d\x4c\x24\x20\xff\x15\x37\x4c\x85\x00\xff\x15\xc9\x4a\x85\x00")) return;
+        if (!sites.SPRITE_CREATE.matches() || !sites.POOL_FRAME.matches()
+            || !sites.LANE_FRAME.matches() || !sites.SPRITE_CALL.matches()
+            || !sites.LANE_CALL.matches() || !sites.SUDDEN_CALL.matches()
+            || !sites.LIFT_CALL.matches() || !sites.HIDDEN_CALL.matches()
+            || !sites.SPRITE_BIND.matches()) {
+            return;
+        }
         root = std::filesystem::path(path).parent_path().parent_path() / L"2dxtra_custom/gameplay";
         std::error_code ec;
         files = scan(root, ec);
-        hook = safetyhook::create_mid(reinterpret_cast<void*>(base + 0x3430a9), on_sprite);
+        hook = safetyhook::create_mid(sites.SPRITE_BIND.target(), on_sprite);
         const auto afp = GetModuleHandleW(L"afp-core.dll");
-        if (afp && hook &&
-            matches(0x953c98, "\xe8\x63\xfa\xe3\xff\x48\x8b\xbc\x24\x50\x02\x00\x00\x8b\xd8\x8d\x48\xff") &&
-            matches(0x952f7a, "\xe8\x81\x07\xe4\xff\x8b\xd8\xe8\x0a\x19\x9e\xff\x8b\xbf\x88\x00\x00\x00") &&
-            matches(0x952fc4, "\xe8\x07\x1f\x9e\xff\x48\x8b\xd8\x48\x85\xc0\x74\x2f") &&
-            matches(0x33510a, "\x8b\xb3\x10\x02\x00\x00\x85\xf6"))
-        {
-            set_graph_texture = reinterpret_cast<decltype(set_graph_texture)>(GetProcAddress(afp, "XCd229cc000088"));
-            set_graph_property = reinterpret_cast<decltype(set_graph_property)>(GetProcAddress(afp, "XCd229cc000073"));
+        if (afp && hook && sites.GRAPH_LOAD.matches() && sites.GRAPH_NAME.matches()
+            && sites.GRAPH_DRAW.matches() && sites.GRAPH_CLIP.matches()) {
+            set_graph_texture = reinterpret_cast<decltype(set_graph_texture)>(
+                GetProcAddress(afp, "XCd229cc000088"));
+            set_graph_property = reinterpret_cast<decltype(set_graph_property)>(
+                GetProcAddress(afp, "XCd229cc000073"));
             // Enable the resource override last, after both draw hooks are installed.
-            if (set_graph_texture && set_graph_property)
-                graph_draw = safetyhook::create_mid(reinterpret_cast<void*>(base + 0x952fc9), on_graph_draw);
-            if (graph_draw)
-                graph_name = safetyhook::create_mid(reinterpret_cast<void*>(base + 0x952f86), on_graph_name);
-            if (graph_name)
-                graph_load = safetyhook::create_mid(reinterpret_cast<void*>(base + 0x953c9d), on_graph_load);
-            if (!graph_load) { graph_name.reset(); graph_draw.reset(); }
-        }
-        auto mid=[](uintptr_t rva,auto fn){return safetyhook::create_mid(reinterpret_cast<void*>(base+rva),fn);};
-        if (hook && matches(0x829197,"\x85\xc0\x7e\x55\xe8\x60\x47\xb0\xff")) extra[0]=mid(0x829197,lane_branch);
-        if (matches(0x3431c6,"\x8b\x4b\x08\x48\x8d\x54\x24\x20\xff\x15\xec\x49\x85\x00"))
-            extra[1]=mid(0x3431c6,+[](SafetyHookContext& c){assign(reinterpret_cast<descriptor*>(c.rsp+0x20));});
-        if (matches(0x3352f4,"\x8b\x4b\x08\x48\x8d\x54\x24\x30\xff\x15\xbe\x28\x86\x00"))
-            extra[2]=mid(0x3352f4,+[](SafetyHookContext& c){assign(reinterpret_cast<descriptor*>(c.rsp+0x30));});
-        if (matches(0x342002,"\x83\x3b\x00\x75\x26\x0f\x10\x44\x24\x20")) extra[3]=mid(0x342002,batch_note);
-        if (matches(0x82363a,"\x48\x89\x07\xba\x01\x00\x00\x80") && matches(0x3431e0,"\x48\x85\xd2\x74\x0a\x8b\x49\x08\x48\xff\x25\xd1\x49\x85\x00"))
-            extra[4]=mid(0x82363a,+[](SafetyHookContext& c){
-                if (!c.rax || !art_enabled) return;
-                const std::lock_guard guard(mutex);
-                if (!prepare(10)) return;
-                auto art=artwork({10},textures[10].id,"2dxtra_disc");
-                reinterpret_cast<void(*)(uintptr_t,const descriptor*)>(base+0x3431e0)(c.rax,&art);
-            });
-        if (graph_load && matches(0x334890,"\x48\x8d\x05\x99\xeb\x9d\x0b\xc3") && matches(0x334ed0,"\x48\x8b\xc4\x48\x89\x68\x20\x56\x57\x41\x56\x48\x83\xec\x50")) {
-            if (matches(0x823a03,"\x48\x8b\x01\xff\x50\x48\xff\xc6\x49\xff")) extra[5]=mid(0x823a03,beam);
-            if (matches(0x81c6b3,"\x89\x4c\xbb\x48\x89\x4c\xbb\x68") && matches(0x81cdda,"\x44\x39\x2f\x0f\x8c\xa1\x00\x00\x00") &&
-                matches(0x81cdec,"\xff\x50\x28\x48\x8b\x4e\x80\x44\x8b\xc3")) {
-                extra[6]=mid(0x81c6b3,hit);
-                if (extra[6]) extra[7]=mid(0x81cdda,burst);
+            if (set_graph_texture && set_graph_property) {
+                graph_draw = safetyhook::create_mid(sites.GRAPH_DRAW.target(), on_graph_draw);
+            }
+            if (graph_draw) {
+                graph_name = safetyhook::create_mid(sites.GRAPH_NAME.target(), on_graph_name);
+            }
+            if (graph_name) {
+                graph_load = safetyhook::create_mid(sites.GRAPH_LOAD.target(), on_graph_load);
+            }
+            if (!graph_load) {
+                graph_name.reset();
+                graph_draw.reset();
             }
         }
-        if (graph_load && extra[2] && matches(0x335230,"\x48\x8b\xc4\x48\x89\x68\x20\x56\x57\x41\x56") &&
-            matches(0x3352bc,"\xe8\x8f\xdd\x00\x00\xe9\x87\x00\x00\x00"))
-            graph_submit=mid(0x952fc4,submit_graph);
-        if (extra[2] && matches(0x826f96,"\x6b\xd8\x37\x43\x03\x9c\xae\x48\x05\xf4\x00") &&
-            matches(0x826ffc,"\x44\x8b\xc5\x8b\xd7\x48\x8b\x01\xff\x50\x48") &&
-            matches(0x826e36,"\x6b\xc8\x37\x48\x8d\x15\x08\x97\x71\x00")) {
-            digit_position=mid(0x826e36,+[](SafetyHookContext& c){
-                if (!art_enabled || c.rbx>2 || !c.rax || c.rax>5) return;
-                const std::lock_guard guard(mutex);
-                if (!requested.images[9]) return;
-                c.rdi-=digit_shift(c.rbx==2?204:250,int(c.rax));
-                c.r15+=100;
+        if (hook && sites.LANE_BRANCH.matches()) {
+            extra[0] = safetyhook::create_mid(sites.LANE_BRANCH.address, lane_branch);
+        }
+        if (sites.SPRITE_ASSIGN.matches()) {
+            extra[1] = safetyhook::create_mid(sites.SPRITE_ASSIGN.address, +[](SafetyHookContext& c) {
+                assign(reinterpret_cast<descriptor*>(c.rsp + 0x20));
             });
-            if (digit_position) word_position=mid(0x826ffc,+[](SafetyHookContext& c){
-                if (!art_enabled || c.r13>2) return;
-                const std::lock_guard guard(mutex);
-                if (!requested.images[9]) return;
-                int count=*reinterpret_cast<int*>(c.r12+0x28);
-                if (count<=0 || count>99999) return;
-                int digits=1;
-                while ((count/=10)>0) ++digits;
-                c.rdi+=word_shift(digits);
+        }
+        if (sites.POOL_ASSIGN.matches()) {
+            extra[2] = safetyhook::create_mid(sites.POOL_ASSIGN.address, +[](SafetyHookContext& c) {
+                assign(reinterpret_cast<descriptor*>(c.rsp + 0x30));
             });
-            if (!word_position) digit_position.reset();
+        }
+        if (sites.NOTE_ASSIGN.matches()) {
+            extra[3] = safetyhook::create_mid(sites.NOTE_ASSIGN.address, batch_note);
+        }
+        if (sites.DISC_BIND.matches() && sites.SET_TEXTURE.matches()) {
+            extra[4] = safetyhook::create_mid(sites.DISC_BIND.address, +[](SafetyHookContext& c) {
+                if (!c.rax || !art_enabled) {
+                    return;
+                }
+                const std::lock_guard guard(mutex);
+                if (!prepare(10)) {
+                    return;
+                }
+                auto art = artwork({10}, textures[10].id, "2dxtra_disc");
+                using setter = void(*)(std::uintptr_t, const descriptor*);
+                reinterpret_cast<setter>(artwork_sites().SET_TEXTURE.address)(c.rax, &art);
+            });
+        }
+        if (graph_load && sites.POOL_MANAGER.matches() && sites.POOL_DRAW.matches()) {
+            if (sites.BEAM_DRAW.matches()) {
+                extra[5] = safetyhook::create_mid(sites.BEAM_DRAW.address, beam);
+            }
+            if (sites.BOMB_HIT.matches() && sites.BOMB_DRAW.matches() && sites.BOMB_SHOW.matches()) {
+                extra[6] = safetyhook::create_mid(sites.BOMB_HIT.address, hit);
+                if (extra[6]) {
+                    extra[7] = safetyhook::create_mid(sites.BOMB_DRAW.address, burst);
+                }
+            }
+        }
+        if (graph_load && extra[2] && sites.ARCHIVE_DRAW.matches() && sites.ARCHIVE_LOOKUP.matches()) {
+            graph_submit = safetyhook::create_mid(sites.GRAPH_DRAW.address, submit_graph);
+        }
+        if (extra[2] && sites.COMBO_SPACING.matches() && sites.JUDGE_POSITION.matches()
+            && sites.COMBO_POSITION.matches()) {
+            digit_position = safetyhook::create_mid(sites.COMBO_POSITION.address,
+                +[](SafetyHookContext& c) {
+                    if (!art_enabled || c.rbx > 2 || !c.rax || c.rax > 5) {
+                        return;
+                    }
+                    const std::lock_guard guard(mutex);
+                    if (requested.images[9]) {
+                        c.rdi -= digit_shift(c.rbx == 2 ? 204 : 250, int(c.rax));
+                        c.r15 += 100;
+                    }
+                });
+            if (digit_position) {
+                word_position = safetyhook::create_mid(sites.JUDGE_POSITION.address,
+                    +[](SafetyHookContext& c) {
+                        if (!art_enabled || c.r13 > 2) {
+                            return;
+                        }
+                        const std::lock_guard guard(mutex);
+                        if (!requested.images[9]) {
+                            return;
+                        }
+                        auto count = *reinterpret_cast<std::int32_t*>(c.r12 + 0x28);
+                        if (count <= 0 || count > 99999) {
+                            return;
+                        }
+                        std::int32_t digits = 1;
+                        while ((count /= 10) > 0) {
+                            ++digits;
+                        }
+                        c.rdi += word_shift(digits);
+                    });
+                if (!word_position) {
+                    digit_position.reset();
+                }
+            }
         }
     }
 
@@ -438,7 +478,7 @@ namespace iidxtra::covers
         if (!ImGui::CollapsingHeader("Gameplay artwork")) return;
         if (!hook)
         {
-            ImGui::TextWrapped("Static covers require a matching September 012 renderer.");
+            ImGui::TextWrapped("Gameplay artwork is unavailable for this renderer.");
             return;
         }
         static int group=0;

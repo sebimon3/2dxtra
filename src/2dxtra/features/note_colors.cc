@@ -195,7 +195,7 @@ namespace iidxtra::note_colors
                 // The sprite wrapper saves RBX and reserves 0x50 bytes before this site.
                 const std::uint8_t* caller;
                 std::memcpy(&caller, reinterpret_cast<const void*>(ctx.rsp + 0x58), sizeof(caller));
-                reverse_scroll::hold_sprite(ctx.rax,reinterpret_cast<uintptr_t>(caller)-reinterpret_cast<uintptr_t>(bm2dx::base));
+                reverse_scroll::hold_sprite(ctx.rax, reinterpret_cast<std::uintptr_t>(caller));
                 if (current_ln && (caller == bm2dx::addr->CN_END_SPRITE_RETURN || caller == bm2dx::addr->BSS_END_SPRITE_RETURN))
                     ctx.xmm6.f32[0] = 0; // Native wrapper applies this alpha after sprite creation.
             }
