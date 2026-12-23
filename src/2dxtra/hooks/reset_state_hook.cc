@@ -46,7 +46,7 @@ namespace iidxtra::reset_state_hook
         audio_balance::reset();
         custom_audio::reset();
         result_backgrounds::reset();
-        reverse_scroll::mode=0;
+        reverse_scroll::mode = 0;
         covers::selections.fill("");
         covers::reload();
         gauge::reset();

@@ -76,8 +76,9 @@ namespace iidxtra::settings
         apply("visuals.cover.hidden", covers::selections[1]);
         apply("visuals.cover.lift", covers::selections[2]);
         apply("visuals.graph_background", covers::selections[3]);
-        for (size_t i = 0; i < covers::keys.size(); ++i)
-            apply(std::string("visuals.art.") + covers::keys[i], covers::selections[i+4]);
+        for (std::size_t i = 0; i < covers::keys.size(); ++i) {
+            apply(std::string("visuals.art.") + covers::keys[i], covers::selections[i + 4]);
+        }
         for (std::size_t i = 0; i < result_backgrounds::selections.size(); ++i)
             apply("visuals.result_background." + std::string(result_backgrounds::folders[i]),
                 result_backgrounds::selections[i]);

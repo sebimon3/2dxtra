@@ -1,14 +1,19 @@
 #pragma once
 #include <cstdint>
 
-namespace iidxtra::reverse_scroll
-{
+namespace iidxtra::reverse_scroll {
     // Coordinates are lane-local edges, not rows of the 724px cover texture.
-    constexpr int field = 723;
-    constexpr int edge(int y) { return field - y; }
-    constexpr int rect(int y, int height) { return edge(y) - height; }
-    constexpr float tall(float top, float v, int height) { return top + v * height; }
-    inline int mode = 0; // 2 = rising, 0 or legacy 1 = normal; sampled at field load
+    constexpr std::int32_t field = 723;
+    constexpr std::int32_t edge(std::int32_t y) {
+        return field - y;
+    }
+    constexpr std::int32_t rect(std::int32_t y, std::int32_t height) {
+        return edge(y) - height;
+    }
+    constexpr float tall(float top, float v, std::int32_t height) {
+        return top + v * height;
+    }
+    inline std::int32_t mode = 0; // 2 = rising, 0 or legacy 1 = normal; sampled at field load
     inline bool ready = false;
     void install_hook(bool effects_available);
     void shutdown();
@@ -17,6 +22,7 @@ namespace iidxtra::reverse_scroll
     bool rising();
     void hold_sprite(std::uintptr_t sprite, std::uintptr_t caller);
     void invert_scale(std::uintptr_t sprite);
-    int beam(std::uintptr_t sprite, int y, int column, unsigned player);
-    int burst(int y);
+    std::int32_t beam(std::uintptr_t sprite, std::int32_t y, std::int32_t column,
+                      std::uint32_t player);
+    std::int32_t burst(std::int32_t y);
 }

@@ -161,7 +161,8 @@ namespace iidxtra::song_end_shutter
             set_artwork_layer(control.artwork, shutter_layer);
             raised_artwork[player] = control.artwork;
             reinterpret_cast<void(*)(void*, int, int)>(a.COVER_POSITION_FN)(
-                control.artwork, positions[2 * int(attempt.double_play) + player], reverse_scroll::rising() ? -y : y);
+                control.artwork, positions[2 * std::int32_t(attempt.double_play) + player],
+                reverse_scroll::rising() ? -y : y);
             if (control.numbers)
             {
                 const auto vtable = *static_cast<void***>(control.numbers);
