@@ -116,6 +116,7 @@ set(SOURCE_FILES
 add_library(${PROJECT_NAME} SHARED ${SOURCE_FILES})
 
 add_executable(cover_tests EXCLUDE_FROM_ALL tests/cover_tests.cc)
+target_include_directories(cover_tests PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/macros)
 target_link_libraries(cover_tests PRIVATE windowscodecs ole32)
 target_compile_definitions(cover_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 

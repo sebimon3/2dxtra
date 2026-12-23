@@ -1,5 +1,6 @@
 #include "../src/2dxtra/features/cover_assets.h"
 #include "../src/2dxtra/features/covers.h"
+#include "offset_fixture.h"
 #include <iostream>
 #include <stdexcept>
 
@@ -122,22 +123,35 @@ int main(int argc, char** argv) try
     CHECK(graph.bind(1,9,setter) && calls_made==4);
     graph = {};
     CHECK(!graph.active(1) && graph.art.id == -1);
-    constexpr std::uintptr_t base = 0x180000000;
-    std::array<std::uintptr_t, 0x130 / 8> stack {};
-    stack[0x88/8] = base + 0x334d64;
-    stack[0xc8/8] = base + 0x82920e;
-    CHECK(slot(stack.data(), base) == -1);
-    constexpr std::array calls {0x828b6f, 0x828e17, 0x828d30};
-    for (int i = 0; i < 3; ++i)
-    {
-        stack.back() = base + calls[i];
-        CHECK(slot(stack.data(), base) == i);
+    CHECK(!guarded_address{}.matches());
+    for (const auto& version : fixture::september) {
+        auto image = fixture::make_image(version);
+        CHECK(image);
+        const auto resolved = resolve_offsets(image.get());
+        CHECK(resolved && resolved->GAME_VERSION == version.name);
+        const auto& art = resolved->ARTWORK;
+        CHECK(art.POOL_DRAW.address == resolved->SPRITE_DRAW_FN);
+        const auto& bind = art.SPRITE_BIND;
+        CHECK(bind.address && !bind.matches());
+        std::memcpy(bind.address, bind.bytes.data(), bind.bytes.size());
+        CHECK(bind.matches() && bind.target()[0] == 0xff);
+        bind.address[bind.bytes.size() - 1] ^= 1;
+        CHECK(!bind.matches());
+        std::array<std::uintptr_t, 0x130 / 8> stack {};
+        stack[0x88/8] = art.SPRITE_CALL.after_call();
+        stack[0xc8/8] = art.LANE_CALL.after_call();
+        CHECK(slot(stack.data(), art) == -1);
+        const std::array calls {art.SUDDEN_CALL, art.HIDDEN_CALL, art.LIFT_CALL};
+        for (std::int32_t i = 0; i < 3; ++i) {
+            stack.back() = calls[i].after_call();
+            CHECK(slot(stack.data(), art) == i);
+        }
+        stack[0xc8/8]++;
+        CHECK(slot(stack.data(), art) == -1);
+        stack[0xc8/8]--;
+        stack[0x88/8]++;
+        CHECK(slot(stack.data(), art) == -1);
     }
-    stack[0xc8/8] = base + 0x8291be;
-    CHECK(slot(stack.data(), base) == -1);
-    stack[0xc8/8] = base + 0x82920e;
-    stack[0x88/8]++;
-    CHECK(slot(stack.data(), base) == -1);
     descriptor sprite {8,432,724,{.1f,.5f,.2f,.7f},33,"lane000"};
     CHECK(!replace(sprite, -1) && sprite.id == 8);
     sprite.w++;

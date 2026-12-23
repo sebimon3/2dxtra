@@ -13,6 +13,7 @@
 #include <windows.h>
 #include <wincodec.h>
 #include <wrl/client.h>
+#include <offsets.h>
 
 namespace iidxtra::covers
 {
@@ -194,23 +195,32 @@ namespace iidxtra::covers
         return result;
     }
 
-    // Stack at bm2dx+3430A9: the three native frames reserve 88h, 38h, 58h
+    inline std::int32_t lane_slot(std::uintptr_t caller, const artwork_offsets& art) {
+        if (caller == art.SUDDEN_CALL.after_call()) {
+            return 0;
+        }
+        if (caller == art.HIDDEN_CALL.after_call()) {
+            return 1;
+        }
+        if (caller == art.LIFT_CALL.after_call()) {
+            return 2;
+        }
+        return -1;
+    }
+
+    // At sprite binding, the three native frames reserve 88h, 38h, 58h
     // including pushes. Only inspect the next caller after matching its callee.
-    inline auto slot(const void* stack, std::uintptr_t base) -> int
-    {
+    inline auto slot(const void* stack, const artwork_offsets& art) -> std::int32_t {
         auto caller = [&](std::size_t offset) {
             std::uintptr_t address;
             std::memcpy(&address, static_cast<const std::byte*>(stack) + offset, sizeof(address));
-            return address - base;
+            return address;
         };
-        if (caller(0x88) != 0x334d64 || caller(0xc8) != 0x82920e) return -1;
-        switch (caller(0x128))
-        {
-            case 0x828b6f: return 0;
-            case 0x828e17: return 1; // lower sprite reusing the upper resource, optional vertical flip
-            case 0x828d30: return 2; // independent lower resource
-            default: return -1;
+        if (caller(0x88) != art.SPRITE_CALL.after_call()
+            || caller(0xc8) != art.LANE_CALL.after_call()) {
+            return -1;
         }
+        return lane_slot(caller(0x128), art);
     }
 
     struct descriptor

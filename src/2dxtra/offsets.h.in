@@ -1,9 +1,75 @@
 #pragma once
 
+#include <cstdint>
+#include <cstring>
 #include <optional>
+#include <string_view>
 #include <string>
 #include <vector>
 #include <windows.h>
+
+// Retain embedded NUL bytes in each version's instruction signature.
+struct guarded_address {
+    std::uint8_t* address = nullptr;
+    std::string_view bytes;
+    std::uint8_t displacement = 0;
+
+    guarded_address() = default;
+
+    template<std::size_t N>
+    guarded_address(std::uint8_t* location, const char (&signature)[N], std::uint8_t delta = 0)
+        : address(location), bytes(signature, N - 1), displacement(delta) {}
+
+    // Some hooks need the instruction following a validated call.
+    std::uint8_t* target() const {
+        return address + displacement;
+    }
+
+    bool matches() const {
+        return address && displacement < bytes.size()
+            && std::memcmp(address, bytes.data(), bytes.size()) == 0;
+    }
+
+    // Return address of a near CALL rel32 at this location.
+    std::uintptr_t after_call() const {
+        return reinterpret_cast<std::uintptr_t>(address) + 5;
+    }
+};
+
+struct artwork_offsets {
+    guarded_address SPRITE_CREATE;
+    guarded_address POOL_FRAME;
+    guarded_address LANE_FRAME;
+    guarded_address SPRITE_CALL;
+    guarded_address LANE_CALL;
+    guarded_address SUDDEN_CALL;
+    guarded_address LIFT_CALL;
+    guarded_address HIDDEN_CALL;
+    guarded_address SPRITE_BIND;
+    guarded_address GRAPH_LOAD;
+    guarded_address GRAPH_NAME;
+    guarded_address GRAPH_DRAW;
+    guarded_address GRAPH_CLIP;
+    guarded_address LANE_BRANCH;
+    guarded_address SPRITE_ASSIGN;
+    guarded_address POOL_ASSIGN;
+    guarded_address NOTE_ASSIGN;
+    guarded_address DISC_BIND;
+    guarded_address SET_TEXTURE;
+    guarded_address POOL_MANAGER;
+    guarded_address POOL_DRAW;
+    guarded_address BEAM_DRAW;
+    guarded_address BOMB_HIT;
+    guarded_address BOMB_DRAW;
+    guarded_address BOMB_SHOW;
+    guarded_address ARCHIVE_DRAW;
+    guarded_address ARCHIVE_LOOKUP;
+    guarded_address COMBO_SPACING;
+    guarded_address JUDGE_POSITION;
+    guarded_address COMBO_POSITION;
+    std::uint8_t* NOTE_BATCH_DATA = nullptr;
+    std::uint32_t NOTE_BATCH_STRIDE = 0;
+};
 
 struct offsets
 {
@@ -193,6 +259,7 @@ struct offsets
     std::uint8_t* CUSTOM_AUDIO_LAYER_GAIN = nullptr;
     std::uint8_t* CUSTOM_AUDIO_LOAD = nullptr;
     std::uint8_t* CUSTOM_AUDIO_NAMES = nullptr;
+    artwork_offsets ARTWORK {};
 };
 
 auto inline resolve_offsets(std::uint8_t* base) -> std::optional<offsets>

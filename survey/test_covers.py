@@ -1,17 +1,19 @@
-"""Run from the root with the Release cover_tests executable as argument."""
-import codecs, re, subprocess, sys, tempfile
+"""Run with cover_tests.exe followed by optional local bm2dx.dll paths."""
+import subprocess, sys, tempfile
 from pathlib import Path
 import pefile
 from PIL import Image
+from gameplay_offsets import load_image, validate
 
-pe = pefile.PE('.survey/bm2dx.dll', fast_load=True)
-source = Path('src/2dxtra/features/covers.cc').read_text()
-guards = re.findall(r'matches\((0x[\da-f]+),\s*"([^"]+)"\)', source)
-assert len(guards) == 30, len(guards)
-for rva, encoded in guards:
-    signature = codecs.escape_decode(encoded.encode())[0]
-    assert pe.get_data(int(rva, 16), len(signature)) == signature, rva
-print(len(guards),'guards match the staged PE', flush=True)
+for path in sys.argv[2:] or ['.survey/bm2dx.dll']:
+    pe, text, values = load_image(path)
+    guards = validate(pe, text, 'ARTWORK', 30)
+    assert guards['POOL_DRAW'][0] == values['SPRITE_DRAW_FN']
+    lookup = values['NOTE_BATCHES']
+    assert pe.get_data(lookup, 3) == b'\x48\x8d\x05'
+    delta = int.from_bytes(pe.get_data(lookup + 3, 4), 'little', signed=True)
+    assert lookup + 7 + delta == values['NOTE_BATCH_DATA']
+    print(path, len(guards), 'artwork guards and batch address verified', flush=True)
 afp = pefile.PE('.survey/afp-core.dll')
 exports = {s.name for s in getattr(afp, 'DIRECTORY_ENTRY_EXPORT').symbols}
 assert {b'XCd229cc000088', b'XCd229cc000073'} <= exports
