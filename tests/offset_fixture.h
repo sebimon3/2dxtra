@@ -26,8 +26,8 @@ namespace fixture {
     using image = std::unique_ptr<std::uint8_t, release>;
 
     inline image make_image(const version& v) {
-        image memory(static_cast<std::uint8_t*>(VirtualAlloc(
-            nullptr, v.size, MEM_RESERVE, PAGE_NOACCESS)));
+        image memory(
+            static_cast<std::uint8_t*>(VirtualAlloc(nullptr, v.size, MEM_RESERVE, PAGE_NOACCESS)));
         if (!memory || !VirtualAlloc(memory.get(), v.code + 4096, MEM_COMMIT, PAGE_READWRITE)) {
             return {};
         }

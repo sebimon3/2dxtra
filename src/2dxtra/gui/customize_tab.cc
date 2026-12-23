@@ -119,11 +119,11 @@ namespace iidxtra::gui::customize_tab
         }
     }
 
-    auto render() -> void
-    {
+    auto render() -> void {
         // Only the tab content scrolls. Keep controller focus in the parent's navigation order.
-        if (ImGui::BeginChild("CustomizeScroll", {0, 0}, ImGuiChildFlags_NavFlattened))
+        if (ImGui::BeginChild("CustomizeScroll", {0, 0}, ImGuiChildFlags_NavFlattened)) {
             content();
+        }
         ImGui::EndChild();
     }
 }
